@@ -52,7 +52,24 @@ if (cluster.isPrimary) {
         socket.broadcast.emit("chat message", `${nickname} connected`);
 
         socket.on("disconnect", () => {
+            if (socket.data.isTyping) {
+                socket.broadcast.emit("user stopped typing", socket.id);
+            }
             socket.broadcast.emit("chat message", `${nickname} disconnected`);
+        });
+
+        socket.on("typing", () => {
+            if (!socket.data.isTyping) {
+                socket.data.isTyping = true;
+                socket.broadcast.emit("user typing", socket.id, nickname);
+            }
+        });
+
+        socket.on("stop typing", () => {
+            if (socket.data.isTyping) {
+                socket.data.isTyping = false;
+                socket.broadcast.emit("user stopped typing", socket.id);
+            }
         });
 
         socket.on("chat message", async (msg, clientOffset, callback) => {
@@ -68,7 +85,7 @@ if (cluster.isPrimary) {
                 if (e.errno === 19 /* SQLITE_CONSTRAINT */) {
                     callback?.();
                 } else {
-                    // nothing to do, just let the client retry
+                    console.error("Failed to save chat message:", e);
                 }
                 return;
             }
