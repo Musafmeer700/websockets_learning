@@ -58,18 +58,22 @@ if (cluster.isPrimary) {
             socket.broadcast.emit("chat message", `${nickname} disconnected`);
         });
 
-        socket.on("typing", () => {
+        // The client uses `retries`, so every emit waits for an ack before the
+        // next one is sent. Always ack, or typing events block chat messages.
+        socket.on("typing", (callback) => {
             if (!socket.data.isTyping) {
                 socket.data.isTyping = true;
                 socket.broadcast.emit("user typing", socket.id, nickname);
             }
+            if (typeof callback === "function") callback();
         });
 
-        socket.on("stop typing", () => {
+        socket.on("stop typing", (callback) => {
             if (socket.data.isTyping) {
                 socket.data.isTyping = false;
                 socket.broadcast.emit("user stopped typing", socket.id);
             }
+            if (typeof callback === "function") callback();
         });
 
         socket.on("chat message", async (msg, clientOffset, callback) => {
