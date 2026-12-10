@@ -55,10 +55,21 @@
             #messages > li:nth-child(odd) {
                 background: #efefef;
             }
+            #typing-indicator {
+                position: fixed;
+                bottom: 3rem;
+                left: 0;
+                right: 0;
+                margin: 0;
+                padding: 0.25rem 1rem;
+                color: #666;
+                pointer-events: none;
+            }
         </style>
     </head>
     <body>
         <ul id="messages"></ul>
+        <p id="typing-indicator" aria-live="polite"></p>
         <form id="form" action="">
             <input id="input" autocomplete="off" /><button>Send</button>
         </form>
@@ -72,14 +83,20 @@
                 auth: {
                     serverOffset: 0,
                     nickname:
-                        window.prompt("Choose a nickname", "Anonymous")?.trim().slice(0, 30) ||
-                        "Anonymous",
+                        window
+                            .prompt("Choose a nickname", "Anonymous")
+                            ?.trim()
+                            .slice(0, 30) || "Anonymous",
                 },
             });
 
             const form = document.getElementById("form");
             const input = document.getElementById("input");
             const messages = document.getElementById("messages");
+            const typingIndicator = document.getElementById("typing-indicator");
+            const typingUsers = new Map();
+            let isTyping = false;
+            let typingTimeout;
 
             function appendMessage(msg) {
                 const item = document.createElement("li");
@@ -88,15 +105,69 @@
                 window.scrollTo(0, document.body.scrollHeight);
             }
 
+            function stopTyping() {
+                clearTimeout(typingTimeout);
+                if (isTyping) {
+                    isTyping = false;
+                    socket.emit("stop typing");
+                }
+            }
+
+            function updateTypingIndicator() {
+                const names = Array.from(typingUsers.values());
+                typingIndicator.textContent =
+                    names.length === 1
+                        ? `${names[0]} is typing`
+                        : names.length > 1
+                          ? `${names.join(", ")} are typing`
+                          : "";
+            }
+
+            input.addEventListener("input", () => {
+                if (input.value.length === 0) {
+                    stopTyping();
+                    return;
+                }
+
+                if (!isTyping) {
+                    isTyping = true;
+                    socket.emit("typing");
+                }
+                clearTimeout(typingTimeout);
+                typingTimeout = setTimeout(stopTyping, 1000);
+            });
+
+            input.addEventListener("blur", stopTyping);
+
             form.addEventListener("submit", (e) => {
                 e.preventDefault();
+                stopTyping();
                 if (input.value) {
-                    const clientOffset = `${socket.id}-${counter++}`;
+                    const clientOffset =
+                        window.crypto &&
+                        typeof window.crypto.randomUUID === "function"
+                            ? window.crypto.randomUUID()
+                            : `${Date.now()}-${Math.random().toString(36).slice(2)}-${counter++}`;
                     const msg = `${socket.auth.nickname}: ${input.value}`;
                     appendMessage(msg);
                     socket.emit("chat message", input.value, clientOffset);
                     input.value = "";
                 }
+            });
+
+            socket.on("user typing", (userId, nickname) => {
+                typingUsers.set(userId, nickname);
+                updateTypingIndicator();
+            });
+
+            socket.on("user stopped typing", (userId) => {
+                typingUsers.delete(userId);
+                updateTypingIndicator();
+            });
+
+            socket.on("disconnect", () => {
+                clearTimeout(typingTimeout);
+                isTyping = false;
             });
 
             socket.on("chat message", (msg, serverOffset) => {
