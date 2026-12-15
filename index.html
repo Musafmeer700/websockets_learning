@@ -44,6 +44,32 @@
                 color: #fff;
             }
 
+            #online {
+                position: sticky;
+                top: 0;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.25rem 1rem;
+                max-height: 5rem;
+                overflow-y: auto;
+                padding: 0.5rem 1rem;
+                background: #333;
+                color: #fff;
+            }
+            #online-users {
+                display: contents;
+                list-style-type: none;
+            }
+            #online-users > li::before {
+                content: "";
+                display: inline-block;
+                width: 0.5rem;
+                height: 0.5rem;
+                margin-right: 0.4rem;
+                border-radius: 50%;
+                background: #4ade80;
+            }
+
             #messages {
                 list-style-type: none;
                 margin: 0;
@@ -68,6 +94,10 @@
         </style>
     </head>
     <body>
+        <div id="online">
+            <strong id="online-count">Connecting...</strong>
+            <ul id="online-users"></ul>
+        </div>
         <ul id="messages"></ul>
         <p id="typing-indicator" aria-live="polite"></p>
         <form id="form" action="">
@@ -94,6 +124,8 @@
             const input = document.getElementById("input");
             const messages = document.getElementById("messages");
             const typingIndicator = document.getElementById("typing-indicator");
+            const onlineCount = document.getElementById("online-count");
+            const onlineUsers = document.getElementById("online-users");
             const typingUsers = new Map();
             let isTyping = false;
             let typingTimeout;
@@ -165,7 +197,21 @@
                 updateTypingIndicator();
             });
 
+            socket.on("online users", (users) => {
+                onlineCount.textContent = `Online (${users.length})`;
+                onlineUsers.replaceChildren(
+                    ...users.map(({ id, nickname }) => {
+                        const item = document.createElement("li");
+                        item.textContent =
+                            id === socket.id ? `${nickname} (you)` : nickname;
+                        return item;
+                    }),
+                );
+            });
+
             socket.on("disconnect", () => {
+                onlineCount.textContent = "Disconnected, reconnecting...";
+                onlineUsers.replaceChildren();
                 clearTimeout(typingTimeout);
                 isTyping = false;
             });
